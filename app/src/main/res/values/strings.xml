@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">AndroidJetpackT</string>
+    <string name="password">Password</string>
+    <string name="enter_password_here">Enter Password Here</string>
+    <string name="enter_email">Enter Email</string>
+    <string name="enter_password">Enter Password</string>
+    <string name="login_screen">Login Screen</string>
+    <string name="login">Login</string>
+</resources>

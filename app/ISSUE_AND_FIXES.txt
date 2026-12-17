@@ -1,0 +1,110 @@
+================================================================================
+                    ISSUE AND RESOLUTION SUMMARY
+================================================================================
+
+1. ISSUE REPORTED
+-----------------
+The application crashed on launch with the following fatal runtime exception:
+
+  FATAL EXCEPTION: main
+  Process: com.example.androidjetpackt, PID: 30469 / 7843 / 10862 / 14610
+  java.lang.RuntimeException: Unable to instantiate application 
+  com.example.androidjetpackt.MyApplication package com.example.androidjetpackt: 
+  java.lang.ClassNotFoundException: Didn't find class 
+  "com.example.androidjetpackt.MyApplication" on path: DexPathList[...]
+
+Even though the class existed in the source code with the @HiltAndroidApp 
+annotation, Android OS could not instantiate it at runtime.
+
+
+2. ROOT CAUSE ANALYSIS
+----------------------
+Hilt uses bytecode manipulation (via Gradle / KSP transform) to make 
+`MyApplication` extend a generated class `Hilt_MyApplication`.
+
+Several interrelated issues prevented this code generation and compilation:
+
+a) Kotlin Metadata & Hilt Incompatibility:
+   - Kotlin was configured at version 2.3.10.
+   - Kotlin 2.3.10 generates class metadata version 2.3.0.
+   - Hilt 2.56.2 uses a bundled version of `kotlin-metadata-jvm` that only supports
+     metadata up to version 2.2.0.
+   - Because of this version gap, Hilt's annotation processor failed with:
+     "Provided Metadata instance has version 2.3.0, while maximum supported version is 2.2.0."
+   - Consequently, `Hilt_MyApplication.java` was never generated or injected into 
+     the APK DEX files.
+
+b) Missing Kotlin Android Plugin:
+   - In AGP 9.x, having only `alias(libs.plugins.kotlin.compose)` without the 
+     explicit `kotlin-android` plugin prevented proper coordination between Kotlin 
+     compilation and the Hilt KSP processor in both `:app` and `:pagination3`.
+
+c) Deprecated JVM Target DSL Mismatch:
+   - `kotlinOptions { jvmTarget = "11" }` inside the `android { }` block was deprecated 
+     and ignored in AGP 9.x, causing a mismatch between Java bytecode target (11) and 
+     Kotlin default bytecode target (21).
+
+d) Multiple Application Declarations:
+   - Duplicate `MyApplication.kt` files existed across packages 
+     (`com.example.androidjetpackt` vs `com.example.androidjetpackt.JetpackComposeLearnings`),
+     causing package reference discrepancies with `AndroidManifest.xml`.
+
+
+3. FIXES APPLIED
+----------------
+
+File 1: gradle/libs.versions.toml
+- Realigned Kotlin to 2.2.10 and KSP to 2.2.10-2.0.2 to match Hilt 2.56.2 supported metadata:
+    kotlin = "2.2.10"
+    ksp = "2.2.10-2.0.2"
+
+File 2: build.gradle.kts (Project Root)
+- Registered the `kotlin("android")` plugin at root:
+    kotlin("android") version "2.2.10" apply false
+
+File 3: app/build.gradle.kts
+- Added `kotlin("android")` plugin to the plugins block.
+- Replaced the deprecated `kotlinOptions` block with the AGP 9.x standard:
+    kotlin {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+        }
+    }
+
+File 4: pagination3/build.gradle.kts
+- Added `kotlin("android")` plugin to the plugins block.
+- Added matching `kotlin { compilerOptions { jvmTarget = JVM_11 } }` block to resolve 
+  dependency compilation against `:app`.
+
+File 5: app/src/main/java/com/example/androidjetpackt/MyApplication.kt
+- Consolidated to a single, clean class in package `com.example.androidjetpackt`:
+    package com.example.androidjetpackt
+    
+    import android.app.Application
+    import dagger.hilt.android.HiltAndroidApp
+    
+    @HiltAndroidApp
+    class MyApplication : Application()
+
+File 6: app/src/main/AndroidManifest.xml
+- Ensured `<application android:name="com.example.androidjetpackt.MyApplication" ...>` 
+  points to the canonical class package.
+
+
+4. VERIFICATION RESULTS
+-----------------------
+1. Code Generation:
+   All Hilt components generated successfully:
+   - Hilt_MyApplication.java
+   - MyApplication_GeneratedInjector.java
+   - MyApplication_HiltComponents.java
+   - DaggerMyApplication_HiltComponents_SingletonC.java
+
+2. Build:
+   - `./gradlew assembleDebug` -> BUILD SUCCESSFUL in 1m 13s.
+
+3. Device / Emulator Execution:
+   - `./gradlew installDebug` -> Installed successfully on emulator.
+   - `adb shell am start -n com.example.androidjetpackt/.MainActivity` -> Launched successfully.
+   - App running with active PID and zero fatal crashes in logcat.
+================================================================================

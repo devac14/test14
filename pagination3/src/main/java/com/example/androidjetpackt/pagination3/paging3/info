@@ -1,0 +1,191 @@
+                USER OPENS THE APP
+                        |
+                        v
+               ProductScreen.kt
+                        |
+                        v
+              ProductViewModel.kt
+                        |
+                        v
+              GetProductUseCase.kt
+                        |
+                        v
+              ProductRepository.kt
+                        |
+                        v
+                    Pager
+                        |
+                        v
+                 PagingConfig(pageSize = 10)
+                        |
+                        v
+              ProductPagingSource.kt
+                        |
+                        v
+                  ProductAPI.kt
+                        |
+                        v
+                 Retrofit + OkHttp
+                        |
+                        v
+                 DummyJSON Server
+                        |
+                        v
+                  JSON Response
+                        |
+                        v
+                   Gson parses
+                        |
+                        v
+                ProductResponse
+                        |
+                        v
+              ProductPagingSource.kt
+           (data + prevKey + nextKey)
+                        |
+                        v
+              ProductRepository.kt
+                        |
+                        v
+              GetProductUseCase.kt
+                        |
+                        v
+              ProductViewModel.kt
+           (cachedIn(viewModelScope))
+                        |
+                        v
+               ProductScreen.kt
+          (collectAsLazyPagingItems)
+                        |
+                        v
+               ProductContent.kt
+                        |
+                        v
+              PRODUCTS DISPLAYED
+               (2-column grid)
+                        |
+                        v
+                USER SCROLLS DOWN
+                        |
+                        v
+                Paging 3 requests
+                 the next page
+                        |
+                        +------> ProductPagingSource.kt
+
+
+
+
+WHERE HILT FITS
+
+NetworkModule.kt
+      |
+      | provides
+      v
+   ProductAPI
+      |
+      | injected into
+      v
+ProductRepository
+      |
+      | injected into
+      v
+GetProductUseCase
+      |
+      | injected into
+      v
+ProductViewModel
+      |
+      | obtained using hiltViewModel()
+      v
+ProductScreen
+
+
+
+
+
+
+
+
+
+
+
+1. Simple flow of your files
+
+          USER OPENS APP
+                |
+                v
+       ProductScreen.kt
+       "I need products"
+                |
+                v
+      ProductViewModel.kt
+                |
+                v
+      GetProductUseCase.kt
+       "Get the products"
+                |
+                v
+      ProductRepository.kt
+       "Manage pagination"
+                |
+                v
+    ProductPagingSource.kt
+       "Fetch one page"
+                |
+                v
+         ProductAPI.kt
+       "Make API request"
+                |
+                v
+        DUMMYJSON SERVER
+        "Returns products"
+                |
+                v
+    ProductPagingSource.kt
+       "Prepare page data"
+                |
+                v
+      ProductContent.kt
+       "Show the products"
+                |
+                v
+        PRODUCTS ON SCREEN
+
+
+
+
+2. What does NetworkModule.kt do?
+
+          NetworkModule.kt
+                 |
+        Creates/provides
+                 |
+        +--------+--------+
+        |        |        |
+      Gson   Retrofit   OkHttp
+                 |
+                 v
+             ProductAPI
+
+
+
+
+3. What happens when the user scrolls?
+
+User scrolls down
+        |
+        v
+Paging 3 needs more products
+        |
+        v
+ProductPagingSource.kt
+        |
+        v
+ProductAPI.kt
+        |
+        v
+Server returns next page
+        |
+        v
+New products appear on screen
